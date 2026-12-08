@@ -1,6 +1,6 @@
 # myWealth — TODO
 
-Stato delle milestone di [`docs/SPEC.md`](docs/SPEC.md) §11. Le decisioni prese durante lo sviluppo sono in SPEC §14.
+Stato delle milestone di [`docs/SPEC.md`](docs/SPEC.md) §11. Le decisioni prese durante lo sviluppo sono in [`docs/SPEC.md`](docs/SPEC.md) §14.
 
 ## Milestone
 
@@ -23,8 +23,22 @@ Stato delle milestone di [`docs/SPEC.md`](docs/SPEC.md) §11. Le decisioni prese
 | M13 | Smartphone, lato desktop: abbinamento QR, cartella in arrivo, import cifrato con deduplica | ✅ Fatta | `f080941` |
 | M14 | App smartphone (PWA): inserimento offline, export cifrato, condivisione, GitHub Pages | ✅ Fatta | `184169a` |
 | M15 | Importi oscurati: pulsante occhio, Ctrl+Shift+H, stato ricordato, "Avvia con importi oscurati"; PWA: occhio in Voci, Modifica/Elimina per voce | ✅ Fatta | — |
+| M15a | Import estratti conto: selezione banca/conto, pipeline comune, parser Intesa e Revolut, deduplica, lotti, classificazione, indicatore "aggiornato al" | 🟡 Parziale (demo UI da verificare) | — |
+| M15b | Import estratti conto: trasferimenti proposti, controparte attesa, riconciliazione saldo e tipo `adjustment` | ⬜ Da fare | — |
+| M15c | Import estratti conto: parser Trade Republic per acquisti/vendite/dividendi/interessi e righe titoli | ⬜ Da fare | — |
 
 ## Da fare
+
+### Import estratti conto (SPEC §17)
+- [ ] **M15a**: completare e verificare il flusso file/banca/conto e i parser Intesa e Revolut (§17.1–17.6, §17.9–17.11); controllo visivo UI in demo e coverage >80% ancora da verificare. Non segnare la milestone completata finché codice, test e verifica in demo non sono stati controllati.
+- [ ] **M15b**: implementare abbinamento dei trasferimenti, controparte attesa, riconciliazione e `adjustment` (§17.7–17.8, §17.11).
+- [ ] **M15c**: completare il parser Trade Republic e i movimenti di investimento (§17.3, §17.11–17.12).
+
+### Punti aperti import estratti conto (SPEC §17.12)
+- [ ] Trade Republic: definire con fixture **sintetiche** esempi per acquisti, vendite, dividendi, interessi e pagamenti con carta; fissare l'uso di `type`, `symbol`, `shares` e `price`.
+- [ ] Intesa: definire con fixture sintetiche valori di `Contabilizzazione` diversi da `CONTABILIZZATO` e il comportamento per "Compravendita Titoli" su conti non investimento.
+- [ ] Revolut: definire con fixture sintetiche gli altri `Tipo` e valori `State` non ancora specificati.
+- [ ] Altre banche: valutare nuovi moduli parser solo quando richiesti; mantenere la pipeline comune.
 
 ### Rimandato
 - [ ] **Cifratura dei dati e dell'archivio `.mywealth`** (SPEC §2.3, §12.1, M11). Richiede una dipendenza compilata (`cryptography` o SQLCipher), da verificare con AppLocker/WDAC prima di adottarla. Per ora la protezione "a riposo" è BitLocker.

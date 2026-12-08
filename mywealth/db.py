@@ -218,6 +218,61 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         """,
     ),
+    (
+        7,
+        """
+        ALTER TABLE accounts ADD COLUMN last_statement_date TEXT;
+
+        CREATE TABLE statement_batches (
+            id         INTEGER PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+            filename   TEXT NOT NULL,
+            row_count  INTEGER NOT NULL,
+            last_date  TEXT NOT NULL
+        );
+        CREATE INDEX statement_batches_account ON statement_batches (account_id, id);
+
+        ALTER TABLE transactions ADD COLUMN batch_id INTEGER REFERENCES statement_batches (id) ON DELETE SET NULL;
+        CREATE INDEX transactions_batch ON transactions (batch_id);
+
+        CREATE TABLE statement_rows (
+            account_id    INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+            fingerprint   TEXT NOT NULL,
+            batch_id      INTEGER NOT NULL REFERENCES statement_batches (id) ON DELETE CASCADE,
+            transaction_id INTEGER REFERENCES transactions (id) ON DELETE SET NULL,
+            imported_at   TEXT NOT NULL,
+            statement_date TEXT NOT NULL,
+            PRIMARY KEY (account_id, fingerprint)
+        );
+
+        CREATE TABLE statement_category_map (
+            format       TEXT NOT NULL,
+            bank_category TEXT NOT NULL,
+            category_id  INTEGER NOT NULL REFERENCES categories (id) ON DELETE CASCADE,
+            PRIMARY KEY (format, bank_category)
+        );
+
+        CREATE TABLE statement_rules (
+            id            INTEGER PRIMARY KEY,
+            format        TEXT NOT NULL,
+            priority      INTEGER NOT NULL,
+            field         TEXT NOT NULL CHECK (field IN ('description', 'bank_type', 'bank_category', 'counterparty')),
+            comparison    TEXT NOT NULL CHECK (comparison IN ('contains', 'equals')),
+            value         TEXT NOT NULL,
+            action        TEXT NOT NULL CHECK (action IN ('category', 'type', 'destination_account', 'ignore')),
+            action_value  TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX statement_rules_order ON statement_rules (format, priority, id);
+
+        CREATE TABLE statement_account_links (
+            format      TEXT NOT NULL,
+            raw_account TEXT NOT NULL,
+            account_id  INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+            PRIMARY KEY (format, raw_account)
+        );
+        """,
+    ),
 ]
 
 LATEST_VERSION = MIGRATIONS[-1][0]

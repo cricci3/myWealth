@@ -158,6 +158,7 @@ def _account_dict(r: sqlite3.Row, bal: int, movements: int) -> dict:
         "id": r["id"],
         "name": r["name"],
         "bank": r["bank"],
+        "last_statement_date": r["last_statement_date"] if "last_statement_date" in r.keys() else None,
         "currency": cur,
         "opened_on": r["opened_on"],
         "opening_balance": money.fmt(r["opening_balance"], cur),

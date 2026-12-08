@@ -12,7 +12,7 @@ App desktop personale per gestire conti, spese, entrate, trasferimenti e investi
 ## Cosa fa
 
 - **Conti** in valute diverse (spese, salvadanaio, investimenti + tipi personalizzati), con saldo iniziale; il saldo è sempre calcolato dalle operazioni.
-- **Operazioni**: spese, entrate, trasferimenti (anche tra valute, con commissione collegata), categorie, filtri, import da CSV.
+- **Operazioni**: spese, entrate, trasferimenti (anche tra valute, con commissione collegata), categorie, filtri, import CSV myWealth, mappatura manuale dei CSV bancari e import di estratti Intesa/Revolut (M15a in verifica; vedi sotto).
 - **Cambi** da Yahoo Finance, salvati in locale: senza connessione si usa l'ultimo tasso (con la sua data); tassi manuali se serve. Ogni operazione conserva il cambio del suo giorno.
 - **Salvadanaio**: rendimento annuo con storico; gli interessi maturano ogni giorno sul saldo e vengono accreditati a fine mese (con ritenuta facoltativa).
 - **Investimenti** (da [PortfolioTracker](https://github.com/cricci3/PortfolioTracker)): asset per ticker/ISIN, acquisti e vendite che spostano la liquidità del conto, valore, guadagno, XIRR, ultimi 12 mesi.
@@ -64,10 +64,11 @@ Se l'app è già aperta, un nuovo avvio riapre la finestra dell'istanza in esecu
 1. **Home → Nuovo conto**: nome, banca, valuta, data di apertura, saldo a quella data e tipo. Per un salvadanaio puoi indicare subito il rendimento annuo.
 2. **Operazioni**: “+ Spesa”, “+ Entrata”, “+ Trasferimento”. Tra valute diverse indica sia l'importo inviato sia quello ricevuto (il secondo è proposto al cambio del giorno). La commissione bancaria del trasferimento diventa una spesa collegata.
 3. **Investimenti**: una sottoscheda per conto investimenti. “+ Asset” cerca per ticker Yahoo, ISIN o nome; l'importo viene preso dalla liquidità del conto (se non basta, registra prima un trasferimento). Vendite: quote vendute + importo incassato.
-4. **Importa CSV** (Operazioni): scarica il modello, compila, controlla l'anteprima con gli errori per riga, conferma. L'import è tutto o niente.
-5. **Estratto conto** (Operazioni): importa il CSV dell'home banking scegliendo le colonne di data, importo (o uscite/entrate) e descrizione; salva la mappatura con il nome della banca per riusarla.
-6. **PortfolioTracker** (Investimenti): importa un `portfolio.json`; i contributi diventano acquisti, finanziati dalla liquidità del conto o da trasferimenti da un altro conto.
-7. **PIN di sblocco** (Impostazioni, facoltativo): chiede un PIN a ogni apertura. Protegge l'app aperta, non cifra i dati sul disco.
+4. **Importa CSV** (Operazioni): usa questa funzione per il formato proprio myWealth; scarica il modello, compila, controlla l'anteprima con gli errori per riga e conferma. L'import è tutto o niente.
+5. **Estratto conto** (Operazioni): per un CSV generico dell'home banking scegli il file, il conto e mappa manualmente le colonne di data, importo (o uscite/entrate) e descrizione; puoi salvare la mappatura per riutilizzarla. Questo è il percorso legacy per formati non riconosciuti automaticamente: non è il formato CSV myWealth e non è il parser specifico della banca descritto sotto.
+6. **Importa (M15a, in verifica)**: in Operazioni seleziona o trascina più file `.xlsx` Intesa e `.csv` Revolut; scegli esplicitamente la banca e il conto per ogni file, controlla l'anteprima e conferma. I movimenti già importati vengono saltati; **Lotti importati** permette di annullare l'ultimo lotto del conto. “Altro formato” apre la mappatura CSV manuale. I trasferimenti non vengono importati automaticamente: vanno esclusi e gestiti a mano finché non sarà disponibile M15b. Trade Republic e riconciliazione del saldo sono previsti in M15c/M15b; stato in [`TODO.md`](TODO.md). Usa solo fixture sintetiche nello sviluppo e nei test; non salvare estratti reali nel repository.
+7. **PortfolioTracker** (Investimenti): importa un `portfolio.json`; i contributi diventano acquisti, finanziati dalla liquidità del conto o da trasferimenti da un altro conto.
+8. **PIN di sblocco** (Impostazioni, facoltativo): chiede un PIN a ogni apertura. Protegge l'app aperta, non cifra i dati sul disco.
 
 Gli importi si possono scrivere sia `1.234,56` sia `1234.56`.
 

@@ -1,0 +1,5 @@
+Tipo,Prodotto,Data di inizio,Data di completamento,Descrizione,Importo,Costo,Valuta,State,Saldo
+Pagamento,Carta,2025-01-10 09:00:00,2025-01-11 10:00:00,Negozio fittizio,-12.50,0,EUR,COMPLETATO,87.50
+Pagamento,Carta,2025-01-10 10:00:00,2025-01-11 11:00:00,Negozio fittizio,-12.50,0,EUR,COMPLETATO,75.00
+Pagamento,Carta,2025-01-12 09:00:00,2025-01-13 09:00:00,Ordine in attesa,-7,0,EUR,IN ATTESA,75.00
+Pagamento,Carta,2025-01-14 09:00:00,2025-01-15 09:00:00,Servizio fittizio,-9.00,1.00,EUR,COMPLETATO,65.00

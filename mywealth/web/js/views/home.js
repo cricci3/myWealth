@@ -87,6 +87,7 @@ function renderCards() {
       <div class="acc-v fig ${tone(a.value) === "neg" ? "neg" : ""}">${money(a.value, a.currency)}</div>
       ${eur}
       <div class="acc-sub">${sub}</div>
+      ${a.last_statement_date ? `<div class="acc-sub ${Date.now() - new Date(a.last_statement_date + "T12:00:00").getTime() > 35 * 86400000 ? "warn-text" : ""}">aggiornato al ${dateFmt(a.last_statement_date)}</div>` : ""}
     </a>`;
   }).join("");
 }

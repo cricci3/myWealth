@@ -5,6 +5,7 @@ import {
 } from "../core.js";
 
 import { bankImportDialog, csvImportDialog } from "../csvimport.js";
+import { statementImportDialog, statementBatchesDialog } from "../statements.js";
 import { mobileImportDialog } from "../mobileimport.js";
 
 const KIND_LABELS = { expense: "Spesa", income: "Entrata", transfer: "Trasferimento", interest: "Interessi", fee: "Commissione", buy: "Acquisto", sell: "Vendita" };
@@ -21,6 +22,8 @@ function mount(el) {
       <button class="btn btn-quick income" type="button" data-new="income">${ICON.plus}Entrata</button>
       <button class="btn btn-quick transfer" type="button" data-new="transfer">${ICON.plus}Trasferimento</button>
       <span class="spacer"></span>
+      <button class="btn" type="button" id="btn-statements">${ICON.upload}Importa</button>
+      <button class="btn" type="button" id="btn-statement-batches">Lotti importati</button>
       <button class="btn" type="button" id="btn-bank">${ICON.upload}Estratto conto</button>
       <button class="btn" type="button" id="btn-import">${ICON.upload}Importa CSV</button>
       <button class="btn" type="button" id="btn-mobile">${ICON.phone}Da smartphone</button>
@@ -48,6 +51,8 @@ function mount(el) {
   window.addEventListener("resize", () => { if (window.innerWidth > 560) wrap.open = true; });
   $$("[data-new]", el).forEach((b) => b.addEventListener("click", () => transactionDialog(b.dataset.new)));
   $("#btn-import", el).addEventListener("click", () => csvImportDialog());
+  $("#btn-statements", el).addEventListener("click", () => statementImportDialog());
+  $("#btn-statement-batches", el).addEventListener("click", () => statementBatchesDialog());
   $("#btn-bank", el).addEventListener("click", () => bankImportDialog());
   $("#btn-mobile", el).addEventListener("click", () => mobileImportDialog({ inbox: true }));
   const form = $("#tx-filters", el);

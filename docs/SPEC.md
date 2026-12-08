@@ -21,6 +21,12 @@
 | D9 | Avvio rapido | Collegamenti nel menu Start e sul desktop, creati dall'app; finestra in stile app senza barra del browser; nessuna finestra di terminale (vedi §13). |
 | D10 | Browser della finestra app | Brave (browser dell'utente su PC), poi Edge, poi browser predefinito; scelta nelle Impostazioni (vedi §15). |
 | D11 | Inserimento da smartphone | PWA per Chrome Android, dati solo sul telefono; export cifrato (AES-256-GCM, chiave abbinata via QR) inviato per email a se stessi; import sul desktop da file o dalla cartella Download (vedi §16). |
+| D12 | Import estratti conto | Un parser per banca (Intesa `.xlsx`, Revolut `.csv`, Trade Republic `.csv`) che alimenta una pipeline comune con anteprima, errori per riga e import tutto-o-niente; pulsante "Importa" con scelta della banca da un menu per ogni file (con controllo di coerenza sull'intestazione), più file insieme (vedi §17). |
+| D13 | Deduplica e annullamento | Impronta di riga con numero di occorrenza (le righe identiche nello stesso file restano distinte), tabella separata dalle operazioni; ogni import è un lotto annullabile (ultimo lotto per conto) (vedi §17.5–17.6). |
+| D14 | Date, storni, titoli | Revolut: data = data di inizio. Storni/rimborsi = entrata "Rimborsi". "Compravendita Titoli" su conti non investimenti = riga "da decidere" (vedi §17.3, §17.7). |
+| D15 | Trasferimenti negli estratti | Abbinamenti proposti con conferma (stesso importo e valuta, segno opposto, ≤ 3 giorni, indizio nome/IBAN propri); metà senza controparte con "controparte attesa"; valute diverse a mano (vedi §17.7). |
+| D16 | Riconciliazione saldo | Confronto saldo app / saldo banca prima della conferma (automatico per Revolut); rettifica con nuovo tipo `adjustment`, esclusa dalle analisi (vedi §17.8). |
+| D17 | Lettura Excel | `openpyxl` (puro Python, nessuna parte compilata) in sola lettura; ripiego sulla libreria standard se bloccato (vedi §17.2). |
 
 ---
 
@@ -60,6 +66,7 @@ Gira in locale: un server Python su `127.0.0.1` apre la UI nel browser.
 - Python ≥ 3.10, gestito con `uv` (`pyproject.toml` + `uv.lock`).
 - Backend: server HTTP della libreria standard con API JSON (stesso approccio di PortfolioTracker). Nessun framework web con dipendenze compilate.
 - Dati di mercato: `yfinance` + `pandas`; `numpy` fissato a `2.1.3` (versioni più recenti bloccate da AppLocker/WDAC).
+- Lettura estratti conto Excel: `openpyxl` (puro Python, solo lettura; vedi §17.2).
 - Frontend: HTML/CSS/JavaScript vanilla, grafici in SVG, nessun build step, nessun framework. Colori solo da variabili CSS, tema chiaro/scuro.
 - Test: `pytest` con database temporanei.
 - Avvio: `uv run mywealth` (apre il browser), opzioni `--port`, `--no-browser`, `--demo`.
@@ -70,9 +77,10 @@ Gira in locale: un server Python su `127.0.0.1` apre la UI nel browser.
 - **accounts**: id, nome, banca, valuta (ISO 4217), data apertura, saldo iniziale, tipo, archiviato (sì/no), note.
 - **savings_rates**: account_id, tasso annuo %, valido_da. Storico dei tassi: cambiare il tasso non riscrive il passato.
 - **categories**: id, nome, natura (`spesa` / `entrata` / `trasferimento`), archiviata.
-- **transactions**: id, tipo (`expense`, `income`, `transfer`, `interest`, `fee`, `buy`, `sell`), data, conto origine, conto destinazione, importo origine (unità minori, valuta conto origine), importo destinazione (unità minori, valuta conto destinazione), cambio verso EUR alla data, categoria, descrizione, `linked_id` (es. commissione collegata a un trasferimento), `auto` (generata dall'app), timestamp creazione/modifica.
+- **transactions**: id, tipo (`expense`, `income`, `transfer`, `interest`, `fee`, `buy`, `sell`, `adjustment`), data, conto origine, conto destinazione, importo origine (unità minori, valuta conto origine), importo destinazione (unità minori, valuta conto destinazione), cambio verso EUR alla data, categoria, descrizione, `linked_id` (es. commissione collegata a un trasferimento), `auto` (generata dall'app), timestamp creazione/modifica.
 - **fx_rates**: data, valuta, tasso verso EUR, fonte (`yahoo` / `manuale`).
 - **assets / contributions / prices**: come in PortfolioTracker, ma legati a un conto investimenti.
+- **Import estratti conto (§17)**: `statement_batches` (id, data, conto, nome file, n. righe); `statement_rows` (impronta, conto, batch_id, id operazione, data import); `statement_category_map` (formato, categoria banca, categoria app); `statement_rules` (priorità, campo, confronto, valore, azione); `statement_account_links` (formato + valore "Conto o carta" → conto); `expected_counterparts` (conto, importo, finestra di date, id trasferimento); `transactions.batch_id`; `accounts.last_statement_date`.
 
 ## 5. Conti
 
@@ -155,12 +163,14 @@ Barra di navigazione verticale a sinistra: Home, Operazioni, Investimenti, Analy
 - Patrimonio totale in EUR, più i totali per valuta.
 - Card per ogni conto: saldo nella valuta del conto + controvalore EUR (per i conti investimento: liquidità + investito).
 - Grafico dell'andamento di ogni conto + totale, in EUR, con selettore 30 / 60 / 90 giorni / max. Serie giornaliera ricostruita dalle operazioni; per i conti investimento usa i prezzi storici in cache.
+- Indicatore "aggiornato al gg/mm/aaaa" per ogni conto (ultima riga importata da estratto conto, in evidenza se più vecchio di 35 giorni; vedi §17.9).
 - Tabella conti: nome, banca, valuta, tipo, data apertura, saldo; pulsanti "Nuovo conto", "Modifica", "Archivia".
 
 ### 8.2 Operazioni
 - Tre pulsanti sempre visibili: "+ Spesa", "+ Entrata", "+ Trasferimento" (più rapidi di un menu a tendina), ognuno apre il proprio modulo.
 - Tabella delle operazioni: le ultime 30 di default, con paginazione "carica altre" e filtri per conto, categoria, tipo e periodo; pulsanti modifica/elimina per riga.
 - Pulsante "Importa CSV" (vedi §9).
+- Pulsante "Importa" (estratti conto CSV/Excel delle banche, anche più file insieme, con scelta della banca per ogni file; vedi §17).
 
 ### 8.3 Investimenti
 Sottoschede per conto investimenti (§7). Per ogni conto: liquidità disponibile, totale investito, valore attuale, guadagno, XIRR, lista asset.
@@ -190,6 +200,7 @@ Sottoschede per conto investimenti (§7). Per ogni conto: liquidità disponibile
 - Porta del server.
 - Avvio: crea/rimuovi collegamenti menu Start e desktop, apri in finestra app o in scheda del browser, chiusura automatica dopo inattività (vedi §13).
 - (Opzionale) PIN di sblocco all'apertura dell'app.
+- Import estratti conto: "miei nomi / IBAN" (per riconoscere i trasferimenti tra conti propri), associazioni formato → conto, mappe delle categorie delle banche, regole di classificazione (vedi §17.7).
 
 ### 8.7 Importi oscurati
 Per usare l'app davanti ad altre persone o condividere lo schermo.
@@ -208,7 +219,7 @@ Per usare l'app davanti ad altre persone o condividere lo schermo.
 - Anteprima prima della conferma, con errori per riga (conto inesistente, categoria sconosciuta → proposta di crearla, data non valida).
 - Avviso sui possibili duplicati (stessa data, conto, importo e descrizione).
 - Import in un'unica transazione: o tutte le righe o nessuna.
-- Mappature per gli export CSV di banche specifiche: milestone successiva.
+- Estratti conto delle banche (Intesa, Revolut, Trade Republic…): vedi §17, che sostituisce la "milestone successiva" prevista qui. La mappatura manuale delle colonne di M11 (§14) resta come ripiego per formati sconosciuti.
 
 ## 10. Modalità demo
 `uv run mywealth --demo` avvia l'app con un database temporaneo e dati sintetici (più conti in EUR/CHF/USD, 12 mesi di operazioni, un salvadanaio con interessi, due conti investimento) e prezzi/cambi finti. Nessuna chiamata di rete. È la modalità usata per lo sviluppo e per verificare la UI.
@@ -235,6 +246,9 @@ Ogni milestone termina con test verdi e verifica della UI in modalità demo.
 | M13 | Desktop – smartphone, lato desktop: abbinamento con QR, "configurazione mobile", import dei file cifrati da selezione file e dalla cartella in arrivo, deduplica per `id` (§16.4–16.6). |
 | M14 | PWA smartphone: inserimento offline, voci in sospeso, abbinamento da QR, export cifrato e condivisione via email, pubblicazione su GitHub Pages (§16.2–16.3, §16.7). |
 | M15 | Importi oscurati: pulsante occhio nell'intestazione, scorciatoia, stato ricordato, opzione "Avvia con importi oscurati" (§8.7). Sulla PWA: occhio nella scheda Voci e pulsanti Modifica/Elimina per voce (§16.3). |
+| M15a | Import estratti conto, parte 1: pulsante "Importa" con scelta di banca e conto per file, pipeline comune, parser Intesa e Revolut, deduplica, lotti annullabili, mappe e regole di classificazione, indicatore "aggiornato al" (§17.11). |
+| M15b | Import estratti conto, parte 2: trasferimenti tra conti propri, controparte attesa, riconciliazione del saldo, tipo `adjustment` (§17.11). |
+| M15c | Import estratti conto, parte 3: parser Trade Republic completo con acquisti, vendite, dividendi, interessi (richiede esempi reali, §17.12). |
 
 ---
 
@@ -469,3 +483,125 @@ Nessun server acceso 24/7, nessun account o servizio aggiuntivo.
 - Vettori di test condivisi: un file cifrato con una chiave di test nota, decifrato dalla pagina desktop e confrontato con il CSV atteso.
 - Python: ricerca nella cartella in arrivo su una cartella temporanea (solo i file `mywealth-*.txt` con intestazione valida), deduplica `id`, cancellazione solo a import riuscito.
 - Da verificare sul telefono reale (in `TODO.md`): installazione della PWA, uso offline, scansione QR, condivisione su Gmail, persistenza dei dati dopo riavvio del telefono.
+
+---
+
+## 17. Import estratti conto bancari **[DECISIONI D12–D17]**
+
+### 17.1 Obiettivo e flusso
+Evitare di registrare ogni movimento a mano: una volta al mese si scaricano gli estratti conto dalle banche (CSV / Excel), si trascinano nell'app e le dashboard e le statistiche si aggiornano. Formati diversi per banca, quindi un **parser per banca** che produce righe normalizzate, poi passate a una pipeline comune (anteprima, errori per riga, tutto o niente, come §9).
+
+Flusso:
+1. Operazioni → **"Importa"**: si selezionano o si trascinano **uno o più file** `.csv` / `.xlsx` (es. tutti quelli del mese). Altri tipi di file sono rifiutati.
+2. **Schermata di selezione** (vedi sotto): per ogni file l'utente sceglie la **banca** da un menu e il **conto** di destinazione.
+3. Anteprima (§17.4), controllo del saldo (§17.8), conferma.
+4. Alla conferma: riepilogo (righe importate, già presenti, saltate, trasferimenti creati, lotto annullabile, §17.6) e **aggiornamento di saldi e statistiche**: i saldi sono calcolati dalle operazioni (§2.4), quindi Home e Analytics si aggiornano subito senza ricaricare; gli snapshot dei cambi delle righe in valuta diversa da EUR vengono completati (M3, §14). Se l'import aggiunge operazioni nel passato su un conto salvadanaio, l'app suggerisce "Ricalcola dal mese" per gli interessi (§14).
+
+**Schermata di selezione file [D12]**
+- Una riga per file: nome e dimensione, menu **Banca**, menu **Conto**, stato (✓ / errore), pulsante per togliere il file dalla lista.
+- Menu **Banca**: Intesa Sanpaolo, Revolut, Trade Republic, "Altro formato (mappa colonne)" (ripiego di M11, §17.2). L'elenco è generato dai parser registrati: aggiungere una banca significa aggiungere un modulo (§17.2), e compare nel menu.
+- Il menu non ha un valore predefinito: la banca la sceglie sempre l'utente; il nome del file non viene mai usato per dedurla.
+- Dopo la scelta della banca il menu **Conto** è precompilato con l'ultimo conto usato per quella banca (se la valuta coincide); il menu elenca solo conti non archiviati. Per i file con più conti o carte (Intesa, colonna `Conto o carta`) compare un menu di conto per ogni valore distinto trovato, ricordato per le volte successive (§17.3).
+- **Controllo di coerenza**: appena banca e file sono scelti, l'app legge solo l'intestazione e verifica che le colonne obbligatorie di quel formato siano presenti e che la valuta del file coincida con quella del conto. Se non coincidono, la riga mostra un errore chiaro (es. "Questo file non sembra un estratto Revolut: mancano le colonne …"; se un solo altro formato corrisponde, lo suggerisce senza applicarlo) e non si può proseguire con quel file.
+- **Continua** è abilitato solo quando tutti i file rimasti in lista hanno banca e conto validi. Nessun dato viene scritto prima della conferma finale.
+
+Tutto avviene in locale: nessuna chiamata di rete, nessun dato dell'estratto esce dal computer (§2.1). Dopo un import riuscito l'app **offre** (senza obbligo) di cancellare i file importati.
+
+### 17.2 Architettura dei parser
+- Pacchetto `mywealth/statements/` con un modulo per formato. Ogni modulo espone:
+  - `matches(header) -> bool`: controllo di coerenza tra il file e la banca scelta dall'utente (colonne obbligatorie presenti, ignorando maiuscole, spazi iniziali/finali e BOM). Non sceglie la banca: serve a bloccare file sbagliati e a suggerire quella giusta;
+  - `parse(file) -> list[StatementRow]`.
+- `StatementRow`: `date`, `amount` (con segno, unità minori), `currency`, `description`, `raw_type`, `raw_category`, `raw_account` (es. "Conto o carta"), `external_id` (se la banca lo fornisce), `balance_after` (se presente), `status`, `kind_hint` (es. `transfer_candidate`, `fee`, `buy`, `sell`, `dividend`, `interest`).
+- Commissioni e tasse presenti nella riga della banca vengono già **scomposte dal parser** in righe separate (`kind_hint = fee`), collegate alla riga principale.
+- Lettura file: CSV con rilevamento del separatore (`,` / `;`), codifica `utf-8-sig` con ripiego su `cp1252`; decimali con punto o virgola. Excel `.xlsx` con `openpyxl` in sola lettura **[D17]**: libreria pura Python, nessuna parte compilata (compatibile con AppLocker/WDAC); date reali o testo `gg/mm/aaaa`, importi numerici o testo. Se `openpyxl` risultasse bloccato, ripiego su lettura diretta dello zip con la sola libreria standard.
+- Voce "Altro formato" del menu banca: l'app propone la mappatura manuale delle colonne già prevista in M11 (§14), poi le righe passano dalla stessa pipeline.
+
+### 17.3 Formati supportati
+**Intesa Sanpaolo (.xlsx)**
+- Foglio "Lista Operazione"; colonne: `Data`, `Operazione`, `Dettagli`, `Conto o carta`, `Contabilizzazione`, `Categoria` (con spazio finale nel file reale: va ignorato), `Valuta`, `Importo`. Importo con segno; nessun saldo e nessun identificativo.
+- Si importano solo le righe con `Contabilizzazione = CONTABILIZZATO`; le altre sono saltate e contate.
+- Descrizione: `Dettagli` se non vuoto, altrimenti `Operazione`. `Operazione` resta come `raw_type` per le regole (§17.7). Nel file reale il nome dell'esercente è a volte in `Operazione` e a volte in `Dettagli`.
+- `Conto o carta`: ogni valore distinto del file va associato a un conto dell'app (associazione ricordata); un file può quindi alimentare più conti.
+- La `Categoria` della banca diventa `raw_category` e si mappa sulle categorie dell'app (§17.7).
+
+**Revolut (.csv, uno per valuta)**
+- Colonne: `Tipo`, `Prodotto`, `Data di inizio`, `Data di completamento`, `Descrizione`, `Importo`, `Costo`, `Valuta`, `State`, `Saldo`. Importo con segno, decimali con punto.
+- Si importano solo le righe `State = COMPLETATO`; le altre sono saltate e contate.
+- **Data dell'operazione = `Data di inizio`** (il giorno in cui è avvenuta la spesa) **[D14]**; `Data di completamento` e l'ordine del file servono solo per il saldo.
+- `Costo` ≠ 0 → riga `fee` separata (categoria "Commissioni bancarie").
+- `Tipo = Cambia valuta` → `transfer_candidate` (§17.5): è una metà di un cambio, l'altra metà sta nell'export dell'altra valuta.
+- `Saldo` è `balance_after`: alimenta la riconciliazione automatica (§17.8). Il saldo finale è quello dell'ultima riga del file.
+
+**Trade Republic (.csv; export con colonne `datetime, date, account_type, category, type, asset_class, name, symbol, shares, price, amount, fee, tax, currency, original_amount, original_currency, fx_rate, description, transaction_id, counterparty_name, counterparty_iban, payment_reference, mcc_code`)**
+- Data = colonna `date`.
+- **Effetto reale sul conto = `amount + fee + tax`** (segni come nel file), non `amount`: es. la riga `TAX_OPTIMIZATION` ha `amount = 0` e `tax = -0,50`. `fee` e `tax` diventano righe separate (`fee`, categoria "Commissioni bancarie" / "Tasse").
+- `transaction_id`, se valorizzato, è l'`external_id`.
+- Mappatura dei `type` (solo i primi due sono stati visti in un file reale; **gli altri sono provvisori e vanno verificati con esempi reali**, vedi §17.12):
+  - `TAX_OPTIMIZATION` → spesa/entrata, categoria "Tasse" (se positivo: "Rimborsi");
+  - `TRANSFER_INSTANT_INBOUND` e simili `TRANSFER_*` → `transfer_candidate`;
+  - tipi sconosciuti → riga "da decidere" (mai importata senza scelta dell'utente).
+- Acquisti, vendite, dividendi e interessi: fase M15c (§17.11).
+
+### 17.4 Anteprima
+Tabella unica con le righe raggruppate e filtrabili:
+- **Nuove** (verranno importate);
+- **Già presenti** (deduplica, §17.5: saltate);
+- **Trasferimenti proposti** (§17.7);
+- **Da classificare** (nessuna regola né categoria banca mappata: proposta "Altro", evidenziata);
+- **Da decidere** (tipo non gestito, es. compravendita titoli su conto non investimenti);
+- **Saltate** (stato non completato; conteggio e motivo);
+- **Errori** (data prima dell'apertura del conto, conto non associato, importo non valido…).
+
+Ogni riga è modificabile in anteprima (categoria, tipo, descrizione, esclusione). Import tutto o niente sulle righe selezionate.
+
+### 17.5 Deduplica **[D13]**
+- Estratti sovrapposti (es. "ultimi 30 giorni" scaricati due volte) non devono creare doppioni.
+- Impronta di riga: SHA-256 di `conto | data | importo | descrizione normalizzata (minuscole, spazi compressi) | n° di occorrenza`, dove il n° di occorrenza numera le righe identiche dello stesso file (così due pagamenti identici nello stesso giorno restano due operazioni legittime). Se la banca fornisce `external_id`, l'impronta usa quello.
+- Le impronte sono salvate in una tabella propria (`statement_rows`), **non** confrontate con le operazioni: modificare la descrizione o l'importo di un'operazione non ne causa la reimportazione, e un'operazione eliminata a mano non viene rigenerata (come per gli interessi, §14).
+- Una riga la cui impronta esiste già è "già presente". Il controllo duplicati di §9/§14 resta come avviso per le righe che non hanno impronta.
+
+### 17.6 Lotti e annullamento **[D13]**
+- Ogni conferma crea un **lotto** (`statement_batches`: id, data, conto, nome file, numero di righe); le operazioni create portano il `batch_id`.
+- "Annulla import" elimina le operazioni del lotto e le relative impronte, previa conferma che mostra quante sono (comprese quelle eventualmente modificate dopo). Consentito solo per l'**ultimo lotto di ciascun conto**, per evitare stati incoerenti.
+- Prima di ogni import l'app crea il backup automatico (§2.3) se l'ultimo ha più di un giorno.
+
+### 17.7 Trasferimenti tra conti propri e classificazione
+**Trasferimenti [D15]** (senza questo, un giro tra i propri conti conterebbe come spesa più entrata e falserebbe le analisi)
+- Un `transfer_candidate` si abbina a un'altra riga **di un altro conto**, con segno opposto, stessa valuta, stesso importo, a non più di 3 giorni di distanza. Indizi che rafforzano la proposta: controparte uguale a uno dei "miei nomi / IBAN" (Impostazioni → Import estratti conto), descrizione contenente il nome dell'altro conto.
+- L'abbinamento è **sempre proposto, mai applicato in silenzio**; l'utente conferma o rifiuta. Una coppia confermata diventa **un solo** trasferimento (§6.3).
+- Si cercano abbinamenti sia tra le righe dei file selezionati sia tra le operazioni già presenti.
+- Metà senza controparte (l'altro estratto arriverà dopo): l'utente indica il conto di destinazione/origine e si crea comunque il trasferimento; l'app registra la controparte attesa (conto, importo, finestra di date) e, quando il file dell'altra banca conterrà quella riga, la segna "già registrata come trasferimento" senza duplicarla.
+- Valute diverse (es. `Cambia valuta` di Revolut): in questa versione si abbina a mano; l'app propone il conto e precompila l'altro importo col cambio come in D4.
+
+**Classificazione**
+- Ordine di applicazione: (1) regole dell'utente, (2) mappa categoria-banca → categoria dell'app, (3) predefinita: tipo `expense` se importo negativo, `income` se positivo, categoria "Altro" marcata "da verificare".
+- `statement_category_map` (formato, categoria banca, categoria app): compilata una volta (es. Intesa "Ristoranti e bar" → "Ristoranti").
+- `statement_rules` (priorità, campo ∈ {descrizione, tipo banca, categoria banca, controparte}, confronto ∈ {contiene, uguale}, valore, azione ∈ {categoria, tipo, conto di destinazione, ignora}).
+- In anteprima, cambiando la categoria di una riga compare "Ricorda per descrizioni simili": crea una regola "descrizione contiene …" modificabile in seguito. Regole e mappe si gestiscono da Impostazioni → Import estratti conto.
+- **Storni e rimborsi** (importo positivo con categoria banca "Rimborsi e storni"): entrata, categoria "Rimborsi" **[D14]**. Limite noto: spesa originale e rimborso restano separate nelle analisi.
+
+### 17.8 Riconciliazione del saldo **[D16]**
+- Dopo l'anteprima l'app mostra il **saldo che il conto avrà dopo l'import** e lo confronta col **saldo dichiarato dalla banca** alla data dell'ultima riga importata:
+  - Revolut: automatico (`Saldo` dell'ultima riga);
+  - Intesa e Trade Republic: campo opzionale compilato a mano dall'utente.
+- Differenza ≠ 0: avviso con possibili cause (righe mancanti, righe in attesa saltate, saldo iniziale errato). Si può confermare comunque oppure aggiungere una **rettifica**: nuovo tipo di operazione `adjustment` (categoria "Rettifica saldo"), che entra nel saldo ma è **esclusa** dalle analisi di entrate/uscite come i trasferimenti.
+- Conto senza operazioni: se il file ha il saldo (Revolut) l'app propone il **saldo iniziale** = `Saldo` della prima riga − importo della prima riga, alla data della prima riga; altrimenti l'utente lo inserisce. Righe con data precedente all'apertura del conto: l'app propone di anticipare la data di apertura (§14).
+
+### 17.9 Home
+Ogni card/riga conto mostra **"aggiornato al gg/mm/aaaa"** (data dell'ultima riga importata da estratto), in evidenza se più vecchia di 35 giorni: serve a capire quali estratti mancano nel giro mensile.
+
+### 17.10 Privacy e fixture di test
+- I file reali restano fuori dal repository e fuori dalla portata di Claude Code (§2.1).
+- Le fixture in `tests/fixtures/statements/` sono **sintetiche**: stessa struttura dei file reali, ma esercenti, importi, date e nomi inventati. Mai incollare estratti reali nei test o in `docs/`.
+- Test (pytest, database temporanei): coerenza tra banca scelta e intestazione del file (file sbagliato → errore chiaro, nessuna scrittura); parsing per banca (segni, date, `amount + fee + tax`, scomposizione commissioni, stati saltati); deduplica con righe identiche nello stesso file e con estratti sovrapposti; annullamento del lotto; abbinamento trasferimenti e controparte attesa; riconciliazione e saldo iniziale derivato; formati sconosciuti.
+
+### 17.11 Suddivisione in milestone
+- **M15a**: pulsante "Importa" con schermata di selezione file/banca/conto, pipeline comune, parser Intesa e Revolut, deduplica, lotti annullabili, mappe e regole di classificazione, indicatore "aggiornato al".
+- **M15b**: trasferimenti (abbinamento, controparte attesa, cambi di valuta manuali), riconciliazione del saldo, tipo `adjustment`.
+- **M15c**: parser Trade Republic completo con acquisti, vendite, dividendi e interessi collegati al conto investimenti (§7.2); righe "Compravendita Titoli" di conti non investimenti.
+
+### 17.12 Punti aperti
+- **Trade Republic**: il file d'esempio contiene solo due righe. Servono esempi (anche con importi inventati) di acquisto, vendita, dividendo, interessi e pagamento con carta per fissare la mappatura dei `type` e l'uso di `symbol`/`shares`/`price`.
+- **Intesa**: valori diversi da `CONTABILIZZATO` nella colonna `Contabilizzazione` (non visti in un file reale; le fixture usano un valore inventato); gestione delle righe "Compravendita Titoli" (nel file reale una vendita di ETF su conto non investimenti): per ora "da decidere".
+- **Revolut**: altri `Tipo` (ricarica, bonifico, rimborso, commissione, interessi) e altri valori di `State` (non visti in un file reale).
+- Estrazioni di altre banche: un modulo parser in più, senza toccare la pipeline.

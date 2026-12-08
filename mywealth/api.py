@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 
 from . import __version__, accounts, analytics, archive, categories, csvio, fx, home, investments, money, savings, settings, transactions
+from .statements import FORMATS
+from .statements import common as statements
 from .errors import ValidationError
 from .router import Request, Response, Router
 
@@ -355,6 +357,83 @@ def import_preview(ctx, req: Request):
 @routes.post("import/csv")
 def import_csv(ctx, req: Request):
     return csvio.import_csv(ctx.db, csvio.decode(req.raw()), req.q("create_categories") == "1")
+
+
+@routes.get("statements/formats")
+def statement_formats(ctx, req: Request):
+    return FORMATS
+
+
+@routes.post("statements/preview")
+def statement_preview(ctx, req: Request):
+    return statements.preview(ctx.db, req.body())
+
+
+@routes.post("statements/inspect")
+def statement_inspect(ctx, req: Request):
+    return statements.inspect(ctx.db, req.body())
+
+
+@routes.post("statements/confirm")
+def statement_confirm(ctx, req: Request):
+    body = req.body()
+    result = statements.preview(ctx.db, body)
+    if not result["can_confirm"]:
+        raise ValidationError("Controlla gli errori e le righe da decidere nell'anteprima.")
+    if not ctx.demo:
+        archive.create_backup(ctx.db, ctx.data_dir, "statement")
+    return statements.confirm(ctx.db, body)
+
+
+@routes.get("statements/batches")
+def statement_batches(ctx, req: Request):
+    return statements.list_batches(ctx.db, req.q("account"))
+
+
+@routes.delete("statements/batches/<id>")
+def statement_undo(ctx, req: Request):
+    return statements.undo(ctx.db, req.params["id"])
+
+
+@routes.get("statements/maps")
+def statement_maps(ctx, req: Request):
+    return statements.category_maps(ctx.db)
+
+
+@routes.post("statements/maps")
+def statement_save_map(ctx, req: Request):
+    return statements.save_category_map(ctx.db, req.body())
+
+
+@routes.delete("statements/maps/<format:str>/<category:str>")
+def statement_delete_map(ctx, req: Request):
+    return statements.delete_category_map(ctx.db, req.params["format"], req.params["category"])
+
+
+@routes.get("statements/rules")
+def statement_rules(ctx, req: Request):
+    return statements.rules(ctx.db)
+
+
+@routes.post("statements/rules")
+def statement_save_rule(ctx, req: Request):
+    return statements.save_rule(ctx.db, req.body())
+
+
+@routes.delete("statements/rules/<id>")
+def statement_delete_rule(ctx, req: Request):
+    statements.delete_rule(ctx.db, req.params["id"])
+    return {"ok": True}
+
+
+@routes.get("statements/links")
+def statement_links(ctx, req: Request):
+    return statements.account_links(ctx.db)
+
+
+@routes.post("statements/links")
+def statement_save_link(ctx, req: Request):
+    return statements.save_account_link(ctx.db, req.body())
 
 
 @routes.get("archive")

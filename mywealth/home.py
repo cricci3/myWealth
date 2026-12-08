@@ -44,6 +44,7 @@ def summary(db: Database, today: date | None = None) -> dict:
         info = rate_info.get(cur, {})
         cards.append({
             "id": a["id"], "name": a["name"], "bank": a["bank"], "currency": cur, "behavior": a["behavior"],
+            "last_statement_date": a["last_statement_date"],
             "type_name": a["type_name"], "annual_rate": a.get("annual_rate"),
             "cash": money.fmt_decimal(cash, money.decimals(cur)),
             "positions": money.fmt_decimal(invested_value) if a["behavior"] == "investment" else None,
